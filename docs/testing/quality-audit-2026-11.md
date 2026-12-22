@@ -16,6 +16,18 @@
 
 After the changes `npm audit` reports 0 vulnerabilities in `frontend/` and `e2e/`. The upgrade was verified with typecheck, lint, 170 component tests, the production build, and in Chromium on the production build served with the exact `vercel.json` headers: guest and member checkout (19/19 checks), administration (orders, cancellation, stock, 375 px) and product creation and editing (11/11 checks), with no page errors and no Content-Security-Policy violation.
 
+### Re-audit before release (2026-12-22)
+
+Advisories published after 2026-11-21 affect development tooling only; nothing in the browser bundle or the API is affected.
+
+| Package | Finding | Action |
+| --- | --- | --- |
+| `vite` 8.3.6 (development server and build) | Critical: a development server exposed to the network permits remote code execution ([GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), fixed in 8.3.7). The project runs the development server only locally, and production serves the static build | Lockfile updated to 8.4.5 within the existing `^8.3.6` range, with its bundler `rolldown` 1.5.1 |
+| `cross-spawn` 7.0.6 (through ESLint) | Critical on Windows only: command and argument injection when spawning batch files ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh), [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)) | Updated to 7.1.2 by `npm audit fix` in `frontend/` and `e2e/` |
+| `minimatch` 11.0.9 (development tools only) | Low: cache-key weighting bypass ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)) | Updated to 11.0.22 in `frontend/` and `e2e/` |
+
+`package.json` files are unchanged. After the update `npm audit` reports 0 vulnerabilities in `frontend/` and `e2e/`. Verification on Node 22.24 (Node 24.24 for the E2E package): frontend typecheck, lint, 170/170 tests and production build; E2E package typecheck, lint and 26/26 lifecycle tests.
+
 ## Lighthouse
 
 Lighthouse 12.8, mobile emulation with simulated slow 4G (its default).
