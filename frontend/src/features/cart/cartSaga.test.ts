@@ -132,3 +132,68 @@ test('after log-in the cart waits for the CSRF refresh to settle before merging'
   expect(api.merge).toHaveBeenCalledTimes(1);
   expect(store.getState().cart.notice?.title).toBe('Your cart was saved to your account');
 });
+
+test('a session that expires before the log-in refresh settles loads no account cart', async () => {
+  const store = setup([mugLine]);
+  store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.sessionExpired());
+  store.dispatch(authActions.securitySettled());
+  await settle();
+  expect(api.merge).not.toHaveBeenCalled();
+  expect(api.cart).not.toHaveBeenCalled();
+  expect(store.getState().cart.server).toBeFalsy();
+  expect(store.getState().cart.notice).toBeUndefined();
+});
+
+test('a log-out while the merge is running discards its result', async () => {
+  let finish: (value: { cart: ServerCart; skippedProductIds: string[] }) => void = () => {};
+  api.merge.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const store = setup([mugLine]);
+  store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.securitySettled());
+  await settle();
+  expect(api.merge).toHaveBeenCalledTimes(1);
+  store.dispatch(authActions.loggedOut());
+  finish({ cart: serverCart([{ quantity: 7 }]), skippedProductIds: [] });
+  await settle();
+  const { cart } = store.getState();
+  expect(cart.server).toBeFalsy();
+  expect(cart.lines.some(l => l.quantity === 7)).toBe(false);
+  expect(cart.notice).toBeUndefined();
+});
+
+test('an expiry while the account cart is loading discards the loaded cart and any error', async () => {
+  let fail: (reason: unknown) => void = () => {};
+  api.cart.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  const store = setup();
+  store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.securitySettled());
+  await settle();
+  store.dispatch(authActions.sessionExpired());
+  fail({ status: 401 });
+  await settle();
+  expect(store.getState().cart.server).toBeFalsy();
+  expect(store.getState().cart.syncError).toBeUndefined();
+});
+
+test('a failed log-in refresh still lets the cart load, and a failed merge keeps the browser cart', async () => {
+  api.merge.mockRejectedValueOnce({ status: 403, code: 'CSRF_INVALID' });
+  const store = setup([mugLine]);
+  store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.csrfReady(false));
+  store.dispatch(authActions.securitySettled());
+  await settle();
+  expect(api.merge).toHaveBeenCalledTimes(1);
+  expect(store.getState().cart.lines).toEqual([mugLine]);
+  expect(store.getState().cart.syncError).toMatch(/could not load your saved cart/);
+});
+
+test('a second log-in replaces one still waiting for its refresh, so the cart is merged once', async () => {
+  api.merge.mockResolvedValueOnce({ cart: serverCart([{ quantity: 1 }]), skippedProductIds: [] });
+  const store = setup([mugLine]);
+  store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.securitySettled());
+  await settle();
+  expect(api.merge).toHaveBeenCalledTimes(1);
+});

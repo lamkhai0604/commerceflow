@@ -1,14 +1,16 @@
 import type { AnyAction } from 'redux';
 import { buffers, channel, type Channel, type SagaIterator } from 'redux-saga';
-import { call, fork, put, select, take, takeEvery } from 'redux-saga/effects';
+import { call, fork, put, race, select, take, takeEvery, takeLatest } from 'redux-saga/effects';
 import { authActions } from '@/features/auth/authSlice';
 import commerceApi from '@/features/commerce/commerceApi';
 import type { Line, MergeResult, ServerCart } from '@/features/commerce/types';
 import { cartActions, type CartState } from './cartSlice';
 
-type WithState = { cart: CartState; auth: { isLoggedIn: boolean } };
+type WithState = { cart: CartState; auth: { isLoggedIn: boolean; currentUser?: { id: string } } };
 const cartState = (state: WithState) => state.cart;
 const signedIn = (state: WithState) => state.auth.isLoggedIn;
+/** The signed-in account, or undefined when signed out. */
+const accountId = (state: WithState) => (state.auth.isLoggedIn ? state.auth.currentUser?.id : undefined);
 
 const SYNC_ERROR = 'We could not save that change to your cart. Your cart has been reloaded.';
 const LOAD_ERROR = 'We could not load your saved cart. Please refresh the page to try again.';
@@ -18,15 +20,20 @@ const LOAD_ERROR = 'We could not load your saved cart. Please refresh the page t
  * quantities are added up and capped at 10, and the customer is told what happened (CR-S4-01).
  */
 export function* loadMemberCart(): SagaIterator {
+  const account: string | undefined = yield select(accountId);
+  if (!account) return;
   commerceApi.clearCsrf();
   const { lines }: CartState = yield select(cartState);
   try {
     if (lines.length === 0) {
       const cart: ServerCart = yield call(commerceApi.cart);
+      // A log-out or session expiry while the request ran makes its answer stale: it must not refill the cart.
+      if ((yield select(accountId)) !== account) return;
       yield put(cartActions.serverCartLoaded(cart));
       return;
     }
     const result: MergeResult = yield call(commerceApi.merge, lines.map(l => ({ productId: l.productId, quantity: l.quantity })));
+    if ((yield select(accountId)) !== account) return;
     yield put(cartActions.serverCartLoaded(result.cart));
     const count = lines.length - result.skippedProductIds.length;
     yield put(cartActions.noticeShown({
@@ -37,6 +44,7 @@ export function* loadMemberCart(): SagaIterator {
       ].filter(Boolean).join(' '),
     }));
   } catch {
+    if ((yield select(accountId)) !== account) return;
     // The browser cart is kept as it is, so nothing the customer chose is lost.
     yield put(cartActions.syncFailed(LOAD_ERROR));
   }
@@ -105,8 +113,12 @@ function* watchChanges(): SagaIterator {
  * rejected with CSRF_INVALID. The cart is therefore loaded once that refresh has settled.
  */
 function* onLoggedIn(): SagaIterator {
-  yield take(authActions.securitySettled.type);
-  yield call(loadMemberCart);
+  const { settled } = yield race({
+    settled: take(authActions.securitySettled.type),
+    signedOut: take([authActions.loggedOut.type, authActions.sessionExpired.type]),
+  });
+  // Signed out again before the refresh settled: there is no account cart to load.
+  if (settled) yield call(loadMemberCart);
 }
 
 function* onRestored(action: ReturnType<typeof authActions.restored>): SagaIterator {
@@ -121,6 +133,7 @@ function* onSignedOut(): SagaIterator {
 export default function* cartSaga(): SagaIterator {
   yield fork(watchChanges);
   yield takeEvery(authActions.restored.type, onRestored);
-  yield takeEvery(authActions.loginSuccess.type, onLoggedIn);
+  // A newer log-in replaces one that is still waiting for its refresh.
+  yield takeLatest(authActions.loginSuccess.type, onLoggedIn);
   yield takeEvery([authActions.loggedOut.type, authActions.sessionExpired.type], onSignedOut);
 }
