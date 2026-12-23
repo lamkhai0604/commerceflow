@@ -142,7 +142,8 @@ production deployment remain outside this backend authentication change.
 ## Scheduled cleanup of expired checkout outcomes
 
 Stored checkout outcomes (`checkout_idempotency`) are kept at least 24 hours (NFR-03A). A scheduled job removes rows
-whose `expires_at` has passed (decision S8-D01); orders are never removed. Optional settings:
+whose `expires_at` has passed (decision S8-D01), in batches of 500 and at most 5,000 rows per run; a larger backlog is
+finished by later runs. Orders are never removed. Optional settings:
 
 | Property | Default | Meaning |
 | --- | --- | --- |

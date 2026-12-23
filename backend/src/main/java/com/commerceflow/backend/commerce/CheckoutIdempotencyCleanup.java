@@ -14,12 +14,14 @@ import org.springframework.stereotype.Component;
  *
  * <p>Only rows whose {@code expires_at} has passed are deleted; the schema guarantees {@code expires_at} is at least
  * 24 hours after creation, so the minimum retention is kept. Every stored outcome is terminal (201, 402 or 409), so
- * there is no in-progress record to protect. Rows are deleted in small batches, each its own statement, and rows locked
+ * there is no in-progress record to protect. Rows are deleted in small batches, each its own statement, with at most {@link #MAX_BATCHES_PER_RUN} batches per run, and rows locked
  * by a concurrent checkout are skipped and picked up on a later run. Orders are never touched.
  */
 @Component
 public class CheckoutIdempotencyCleanup {
     static final int BATCH_SIZE = 500;
+    /** At most this many batches per run (5,000 rows); a larger backlog is finished by later runs. */
+    static final int MAX_BATCHES_PER_RUN = 10;
     private static final Logger LOG = LoggerFactory.getLogger(CheckoutIdempotencyCleanup.class);
 
     private final JdbcClient jdbc;
@@ -28,10 +30,11 @@ public class CheckoutIdempotencyCleanup {
         this.jdbc = jdbc;
     }
 
-    /** Deletes every expired record that is not locked right now and returns how many were removed. */
+    /** Deletes expired records that are not locked right now, up to the per-run limit, and returns how many were removed. */
     public int purgeExpired() {
         int total = 0;
         int deleted;
+        int batches = 0;
         do {
             deleted = jdbc.sql("""
                     DELETE FROM commerceflow.checkout_idempotency
@@ -39,7 +42,8 @@ public class CheckoutIdempotencyCleanup {
                                  WHERE expires_at < now() ORDER BY expires_at LIMIT :batch FOR UPDATE SKIP LOCKED)""")
                     .param("batch", BATCH_SIZE).update();
             total += deleted;
-        } while (deleted == BATCH_SIZE);
+            batches++;
+        } while (deleted == BATCH_SIZE && batches < MAX_BATCHES_PER_RUN);
         if (total > 0) LOG.info("Removed {} expired checkout idempotency records", total);
         return total;
     }

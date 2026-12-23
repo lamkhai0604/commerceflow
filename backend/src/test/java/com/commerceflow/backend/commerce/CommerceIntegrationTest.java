@@ -377,6 +377,17 @@ class CommerceIntegrationTest {
     }
 
     @Test
+    void oneCleanupRunIsBoundedAndTheNextRunContinues() {
+        int limit = CheckoutIdempotencyCleanup.BATCH_SIZE * CheckoutIdempotencyCleanup.MAX_BATCHES_PER_RUN;
+        storeSyntheticOutcomes("test-bound:expired", limit + 7, true);
+        int first = cleanup.purgeExpired();
+        assertThat(first).isLessThanOrEqualTo(limit);
+        assertThat(storedOutcomes("test-bound:expired")).isGreaterThanOrEqualTo(7);
+        cleanup.purgeExpired();
+        assertThat(storedOutcomes("test-bound:expired")).isZero();
+    }
+
+    @Test
     void cleanupKeepsARecordUntilItsExpiryHasPassed() {
         // Created 24 hours ago (the schema minimum), expiring a few seconds from now: still inside its retention.
         jdbc.update("""
