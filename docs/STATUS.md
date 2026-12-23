@@ -4,7 +4,7 @@ Updated: 2026-12-23
 
 | Field | Value |
 | --- | --- |
-| Production (`master`) | `69d1c47`: Sprint 7 and Phase 0 released through #46 on 2026-12-23 (`https://khai-shop.vercel.app`) |
+| Production (`master`) | `69d1c47`: Sprint 7 and Phase 0 merged through #46 on 2026-12-23; Vercel and Render report their deployments of this commit as successful; the live check with the demo guide is still to be done (`https://khai-shop.vercel.app`) |
 | Integration (`develop`) | Same code as `master`; documentation updates only |
 | Active work | None in progress; next work follows the roadmap (Phase 2 plan) after the Product Owner's approval |
 
