@@ -138,3 +138,17 @@ docker compose --env-file .env stop
 
 Frontend authentication/API wiring, catalog/checkout implementation, and
 production deployment remain outside this backend authentication change.
+
+## Scheduled cleanup of expired checkout outcomes
+
+Stored checkout outcomes (`checkout_idempotency`) are kept at least 24 hours (NFR-03A). A scheduled job removes rows
+whose `expires_at` has passed (decision S8-D01); orders are never removed. Optional settings:
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `commerceflow.checkout.idempotency-cleanup.enabled` | `true` | Turns the scheduled job on or off |
+| `commerceflow.checkout.idempotency-cleanup.interval` | `PT1H` | Time between the end of one run and the start of the next |
+| `commerceflow.checkout.idempotency-cleanup.initial-delay` | `PT5M` | Wait after start-up before the first run |
+
+The free Render instance sleeps when idle, so the job runs only while the API is awake; rows that expired while it slept
+are removed on the next run.

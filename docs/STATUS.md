@@ -33,6 +33,11 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 - The Docker-based HTTPS E2E was not run locally; CI runs it.
 - Live production on 2026-11-21: storefront and API healthy (the first request after idle waits for the free instance to wake).
 
+## Checkout outcome cleanup (2026-12-22, branch `fix/checkout-idempotency-cleanup`)
+
+- Decision S8-D01 (Product Owner, 2026-12-22): a scheduled job removes expired `checkout_idempotency` rows; orders are untouched and the 24-hour minimum retention is unchanged.
+- Backend: `./mvnw clean verify` on Java 21 with Testcontainers PostgreSQL 17: 107/107 tests, including `CommerceIntegrationTest` 13/13 (three new cleanup tests on synthetic records). A deliberately wrong cleanup condition (deleting records that had not yet expired) made two of the new tests fail, as intended.
+
 ## Next action
 
 Open the Sprint 7 pull request into `develop`; after CI passes, merge and open the release pull request for the Product Owner. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).

@@ -14,3 +14,5 @@ A technical idempotency table and recovery strategy are needed in addition to te
 
 ## Outstanding implementation questions
 Crash recovery of in-progress records; retention cleanup; canonical cart fingerprinting; retry semantics for failed mock payments; concurrent admin inventory adjustment.
+
+Retention cleanup is resolved by decision S8-D01: a scheduled job deletes only records whose `expires_at` has passed, so the 24-hour minimum is kept and orders are not affected.

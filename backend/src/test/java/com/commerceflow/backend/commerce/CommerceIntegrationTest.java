@@ -51,6 +51,8 @@ class CommerceIntegrationTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CheckoutIdempotencyCleanup cleanup;
+    @Autowired org.springframework.context.ApplicationContext context;
 
     static final String MUG = "aa6357c0-e6bc-5e13-86d9-d5326ecaf437";
     static final String VASE = "1ce8dbdf-e0ad-5a9c-ab49-6ad53a250e1a";
@@ -293,5 +295,83 @@ class CommerceIntegrationTest {
             for (var future : futures) results.add(future.get());
             return results;
         }
+    }
+
+    /** Synthetic stored outcomes (no order) under a test-only scope; {@code expired} ones are past the 24-hour minimum. */
+    void storeSyntheticOutcomes(String scope, int count, boolean expired) {
+        jdbc.update("""
+                INSERT INTO commerceflow.checkout_idempotency
+                    (id, scope, idempotency_key, request_fingerprint, response_status, response_body, created_at, expires_at)
+                SELECT gen_random_uuid(), ?, 'synthetic-' || n, repeat('0', 64), 409, '{"synthetic":true}',
+                       now() - CAST(? AS interval), now() + CAST(? AS interval)
+                FROM generate_series(1, ?) AS n""",
+                scope, expired ? "49 hours" : "0 hours", expired ? "-25 hours" : "24 hours", count);
+    }
+    long storedOutcomes(String scopePrefix) {
+        return jdbc.queryForObject("SELECT count(*) FROM commerceflow.checkout_idempotency WHERE scope LIKE ?", Long.class, scopePrefix + "%");
+    }
+
+    @Test
+    void cleanupRemovesOnlyExpiredOutcomesAndLiveKeysStillReplay() throws Exception { // TC-IDEMP-004, TC-IDEMP-006, S8-D01
+        var guest = new Browser().csrf();
+        String liveKey = key();
+        String expiredKey = key();
+        var liveRequest = guestOrder("live@example.com", "APPROVE", lines(MUG, 1));
+        var expiredRequest = guestOrder("expired@example.com", "APPROVE", lines(VASE, 1));
+        var live = guest.post("/checkout/guest", liveRequest, liveKey);
+        var old = guest.post("/checkout/guest", expiredRequest, expiredKey);
+        assertThat(live.statusCode()).as(live.body()).isEqualTo(201);
+        assertThat(old.statusCode()).as(old.body()).isEqualTo(201);
+        String oldOrderId = json(old).get("id").asText();
+        // Age the second outcome past its retention, keeping the schema's 24-hour minimum (created 49 h ago, expired 25 h ago).
+        assertThat(jdbc.update("""
+                UPDATE commerceflow.checkout_idempotency
+                SET created_at = now() - INTERVAL '49 hours', expires_at = now() - INTERVAL '25 hours'
+                WHERE idempotency_key = ?""", expiredKey)).isEqualTo(1);
+        storeSyntheticOutcomes("test-cleanup:expired", 3, true);
+        storeSyntheticOutcomes("test-cleanup:live", 2, false);
+        long ordersBefore = orders();
+
+        assertThat(cleanup.purgeExpired()).isGreaterThanOrEqualTo(4);
+
+        assertThat(storedOutcomes("test-cleanup:expired")).isZero();
+        assertThat(storedOutcomes("test-cleanup:live")).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commerceflow.checkout_idempotency WHERE idempotency_key = ?", Long.class, expiredKey)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commerceflow.checkout_idempotency WHERE idempotency_key = ?", Long.class, liveKey)).isEqualTo(1);
+        // Orders are never removed, including the order whose stored outcome expired.
+        assertThat(orders()).isEqualTo(ordersBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM commerceflow.orders WHERE id = ?::uuid", Long.class, oldOrderId)).isEqualTo(1);
+
+        // A key inside its retention still replays the original outcome without a second stock change.
+        int mugStock = stock(MUG);
+        var replay = guest.post("/checkout/guest", liveRequest, liveKey);
+        assertThat(replay.statusCode()).isEqualTo(201);
+        assertThat(replay.headers().firstValue("Idempotent-Replayed")).contains("true");
+        assertThat(replay.body()).isEqualTo(live.body());
+        assertThat(stock(MUG)).isEqualTo(mugStock);
+
+        // After expiry the key carries no deduplication guarantee (NFR-03A): the same request is a new checkout.
+        var again = guest.post("/checkout/guest", expiredRequest, expiredKey);
+        assertThat(again.statusCode()).isEqualTo(201);
+        assertThat(again.headers().firstValue("Idempotent-Replayed")).isEmpty();
+        assertThat(json(again).get("id").asText()).isNotEqualTo(oldOrderId);
+    }
+
+    @Test
+    void cleanupWorksThroughABacklogLargerThanOneBatch() {
+        int backlog = CheckoutIdempotencyCleanup.BATCH_SIZE * 2 + 1;
+        storeSyntheticOutcomes("test-batch:expired", backlog, true);
+        storeSyntheticOutcomes("test-batch:live", 1, false);
+
+        assertThat(cleanup.purgeExpired()).isGreaterThanOrEqualTo(backlog);
+
+        assertThat(storedOutcomes("test-batch:expired")).isZero();
+        assertThat(storedOutcomes("test-batch:live")).isEqualTo(1);
+        assertThat(cleanup.purgeExpired()).isZero();
+    }
+
+    @Test
+    void cleanupIsScheduledByDefault() {
+        assertThat(context.getBeansOfType(CheckoutIdempotencyCleanup.Schedule.class)).hasSize(1);
     }
 }
