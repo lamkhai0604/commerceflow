@@ -1,12 +1,12 @@
 # Current Status — CommerceFlow
 
-Updated: 2026-11-09
+Updated: 2026-12-22
 
 | Field | Value |
 | --- | --- |
 | Production (`master`) | `46a0b5a`+: Sprint 6 and its review fixes released (`https://khai-shop.vercel.app`) |
-| Integration (`develop`) | `0b292d9` (Sprint 7) plus dependency and Lighthouse fixes (branch `maintenance/dependency-security`) |
-| Active sprint | none; Sprint 7 merged into `develop` and its release pull request awaits the Product Owner; maintenance: dependency security and Lighthouse fixes ([audit](testing/quality-audit-2026-11.md)) |
+| Integration (`develop`) | Sprint 7 (#45), dependency maintenance (#47) and the log-in cart fix (#49); Phase 0 pull requests #48 (this branch), #50 and #51 in review |
+| Active work | Phase 0 release stabilization: release pull request #46 (`develop` → `master`) for the Product Owner once the Phase 0 pull requests are merged and the HTTPS E2E passes on the final `develop` |
 
 ## Live system
 
@@ -33,11 +33,15 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 - The Docker-based HTTPS E2E was not run locally; CI runs it.
 - Live production on 2026-11-21: storefront and API healthy (the first request after idle waits for the free instance to wake).
 
-## Checkout outcome cleanup (2026-12-22, branch `fix/checkout-idempotency-cleanup`)
+## Phase 0 verification (2026-12-22)
 
+- Dependency re-audit: development-tooling advisories fixed by lockfile updates; `npm audit` 0 in `frontend/` and `e2e/` ([audit](testing/quality-audit-2026-11.md)).
+- E2E-17 (log-in at checkout and cart merge) failed intermittently after the React Router 7 upgrade (4 of 8 runs) because the log-in and the cart requested CSRF tokens at the same time. Fixed in #49 (9 of 9 runs passed); follow-up #51 ignores a cart result that arrives after a log-out or session expiry.
+- E2E-11 failed once because a post-login cart request was still running when the test expired the session; #50 makes the log-in helper wait for it.
 - Decision S8-D01 (Product Owner, 2026-12-22): a scheduled job removes expired `checkout_idempotency` rows; orders are untouched and the 24-hour minimum retention is unchanged.
-- Backend: `./mvnw clean verify` on Java 21 with Testcontainers PostgreSQL 17: 107/107 tests, including `CommerceIntegrationTest` 13/13 (three new cleanup tests on synthetic records). A deliberately wrong cleanup condition (deleting records that had not yet expired) made two of the new tests fail, as intended.
+- CR-02 (#48, decision S8-D01) backend: `./mvnw clean verify` on Java 21 with Testcontainers PostgreSQL 17: 110/110 tests, including `CommerceIntegrationTest` 16/16 (six cleanup tests on synthetic records: expired versus live rows, replay after cleanup, a backlog over one batch, the per-run bound of 5,000 rows, the expiry boundary and a row locked by another transaction). Deliberately wrong cleanup conditions made the new tests fail, as intended.
+- Independent review findings and their resolution are recorded in the shared coordination workspace (`commerceflow/Communication/ChatGPT-feedback.md` and `commerceflow/Plan/PHASE-0-RELEASE-PLAN.md`).
 
 ## Next action
 
-Open the Sprint 7 pull request into `develop`; after CI passes, merge and open the release pull request for the Product Owner. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
+Merge the reviewed Phase 0 pull requests into `develop`, run the HTTPS E2E on the final `develop`, and hand release pull request #46 to the Product Owner. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
