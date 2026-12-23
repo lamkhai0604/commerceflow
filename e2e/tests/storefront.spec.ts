@@ -86,16 +86,27 @@ test('E2E-17 member: a guest cart is merged at log-in, checked out from the acco
     await page.getByRole('button', { name: 'Cart, 1 item' }).click();
   });
 
-  await test.step('checkout choice leads to log-in and the cart merge', async () => {
+  let merged: Promise<import('@playwright/test').Response>;
+  await test.step('diag 1: checkout choice dialog opens', async () => {
     await page.getByRole('dialog', { name: /Your cart/ }).getByRole('link', { name: /Check out/ }).click();
     await page.getByRole('dialog', { name: 'How would you like to check out?' }).getByRole('button', { name: 'Log in' }).click();
+  });
+  await test.step('diag 2: log-in form is filled', async () => {
     await page.locator('#auth-email').fill(user.email);
     await page.locator('#auth-password').fill(user.password);
-    const merged = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/cart/merge');
+    merged = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/cart/merge');
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  });
+  await test.step('diag 3: cart merge request succeeds', async () => {
     check((await merged).status() === 200, 'MERGE_STATUS');
+  });
+  await test.step('diag 4: merge notice is shown', async () => {
     await page.getByText('Your cart was saved to your account').waitFor();
+  });
+  await test.step('diag 5: member checkout page is shown', async () => {
     await page.getByText(`Member checkout as ${user.email}.`, { exact: false }).waitFor();
+  });
+  await test.step('diag 6: no email field for members', async () => {
     check(await page.getByLabel(/^Email address/).count() === 0, 'MEMBER_EMAIL_FROM_ACCOUNT');
   });
 
