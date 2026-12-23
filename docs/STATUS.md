@@ -1,12 +1,12 @@
 # Current Status — CommerceFlow
 
-Updated: 2026-12-22
+Updated: 2026-12-23
 
 | Field | Value |
 | --- | --- |
 | Production (`master`) | `46a0b5a`+: Sprint 6 and its review fixes released (`https://khai-shop.vercel.app`) |
-| Integration (`develop`) | Sprint 7 (#45), dependency maintenance (#47) and the log-in cart fix (#49); Phase 0 pull requests #48 (this branch), #50 and #51 in review |
-| Active work | Phase 0 release stabilization: release pull request #46 (`develop` → `master`) for the Product Owner once the Phase 0 pull requests are merged and the HTTPS E2E passes on the final `develop` |
+| Integration (`develop`) | Sprint 7 (#45) and Phase 0: dependency maintenance (#47), log-in cart fixes (#49, #51), expired checkout-outcome cleanup (#48) and the E2E log-in helper (#50) |
+| Active work | Release pull request #46 (`develop` → `master`) is ready for the Product Owner's decision |
 
 ## Live system
 
@@ -36,7 +36,7 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 ## Phase 0 verification (2026-12-22)
 
 - Dependency re-audit: development-tooling advisories fixed by lockfile updates; `npm audit` 0 in `frontend/` and `e2e/` ([audit](testing/quality-audit-2026-11.md)).
-- E2E-17 (log-in at checkout and cart merge) failed intermittently after the React Router 7 upgrade (4 of 8 runs) because the log-in and the cart requested CSRF tokens at the same time. Fixed in #49 (9 of 9 runs passed); follow-up #51 ignores a cart result that arrives after a log-out or session expiry.
+- E2E-17 (log-in at checkout and cart merge) failed intermittently after the React Router 7 upgrade (4 of 8 runs) because the log-in and the cart requested CSRF tokens at the same time. Fixed in #49 (9 of 9 runs passed). #51 ignores member-cart loads, saves and queued changes from an earlier session (log-out, expiry or another log-in), and the shared API client no longer sends a write started under one account with the next account's CSRF token (frontend 184/184 tests; HTTPS E2E 5 of 5 on the reviewed head).
 - E2E-11 failed once because a post-login cart request was still running when the test expired the session; #50 makes the log-in helper wait for it.
 - Decision S8-D01 (Product Owner, 2026-12-22): a scheduled job removes expired `checkout_idempotency` rows; orders are untouched and the 24-hour minimum retention is unchanged.
 - CR-02 (#48, decision S8-D01) backend: `./mvnw clean verify` on Java 21 with Testcontainers PostgreSQL 17: 110/110 tests, including `CommerceIntegrationTest` 16/16 (six cleanup tests on synthetic records: expired versus live rows, replay after cleanup, a backlog over one batch, the per-run bound of 5,000 rows, the expiry boundary and a row locked by another transaction). Deliberately wrong cleanup conditions made the new tests fail, as intended.
@@ -44,4 +44,4 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 
 ## Next action
 
-Merge the reviewed Phase 0 pull requests into `develop`, run the HTTPS E2E on the final `develop`, and hand release pull request #46 to the Product Owner. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
+The Product Owner reviews and merges release pull request #46; after the merge, check the live site with the demo guide. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
