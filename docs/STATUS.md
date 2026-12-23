@@ -1,12 +1,12 @@
 # Current Status — CommerceFlow
 
-Updated: 2026-11-09
+Updated: 2026-12-23
 
 | Field | Value |
 | --- | --- |
-| Production (`master`) | Sprint 6 released (`f936258`): product creation, account page, security headers, on top of administration and checkout, at `https://khai-shop.vercel.app` |
-| Integration (`develop`) | `f936258` plus the review fixes (branch `review/sprint-5-6-release-candidate`) |
-| Active sprint | none; Sprint 6 closed ([review](sprints/sprint-6.md#sprint-review-2026-11-11)); release candidate with review fixes R-10 to R-12 awaiting CI and release |
+| Production (`master`) | `46a0b5a`+: Sprint 6 and its review fixes released (`https://khai-shop.vercel.app`) |
+| Integration (`develop`) | Sprint 7 (#45) and Phase 0: dependency maintenance (#47), log-in cart fixes (#49, #51), expired checkout-outcome cleanup (#48) and the E2E log-in helper (#50) |
+| Active work | Release pull request #46 (`develop` → `master`) is ready for the Product Owner's decision |
 
 ## Live system
 
@@ -17,7 +17,7 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 - Administrator accounts are made by the Product Owner in the Neon console ([Administrator accounts](DEPLOYMENT.md#administrator-accounts), decision S5-D02, applied once, explicit confirmation pending).
 - Product photos cannot be uploaded; image upload, customer self-cancellation, emails and real payments are not implemented.
 - Free-tier API cold starts take about two minutes after 15 minutes without traffic.
-- Backlog B-10 to B-16 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
+- Backlog B-10 to B-13 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
 
 ## Sprint 4 verification (2026-11-09, branch `feature/sprint-4-checkout`)
 
@@ -25,12 +25,23 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 - Frontend: typecheck, lint, 147/147 tests, production build.
 - Real browser (Chromium, local API and Vite): guest checkout through the choice dialog, declined and unavailable payments, confirmation, order tracking; member log-in at checkout with cart merge, server cart kept across reload, member checkout, order history and detail; no horizontal scroll at 375 px.
 
-## Release candidate verification (2026-11-11, branch `review/sprint-5-6-release-candidate`)
+## Sprint 7 verification (2026-11-21, branch `feature/sprint-7-admin-completeness`)
 
-- Live checks on the Sprint 6 release passed (headers, purchase flows with no policy violations, pointer cursor, account profile API and page, customer access to administration refused); see the [review](reviews/sprint-5-6-product-review.md).
-- Accessibility scan of 13 screens at 1280 px and 375 px: no violations; focus checks pass.
-- Review fixes R-10 to R-12: frontend typecheck, lint and tests, verified in a real browser.
+- Backend: `AdminIntegrationTest` 18/18 against local PostgreSQL 16, run twice on fresh databases (CI runs it on Testcontainers).
+- Frontend: typecheck, lint, 170/170 tests, production build; E2E package typecheck and lint.
+- Real browser (Chromium, local API and Vite): the extended E2E-19 steps pass (create a product, move it to another category with another photo, the store shows the new category, the history lists the changes, a duplicate address is refused); no page errors.
+- The Docker-based HTTPS E2E was not run locally; CI runs it.
+- Live production on 2026-11-21: storefront and API healthy (the first request after idle waits for the free instance to wake).
+
+## Phase 0 verification (2026-12-22)
+
+- Dependency re-audit: development-tooling advisories fixed by lockfile updates; `npm audit` 0 in `frontend/` and `e2e/` ([audit](testing/quality-audit-2026-11.md)).
+- E2E-17 (log-in at checkout and cart merge) failed intermittently after the React Router 7 upgrade (4 of 8 runs) because the log-in and the cart requested CSRF tokens at the same time. Fixed in #49 (9 of 9 runs passed). #51 ignores member-cart loads, saves and queued changes from an earlier session (log-out, expiry or another log-in), and the shared API client no longer sends a write started under one account with the next account's CSRF token (frontend 184/184 tests; HTTPS E2E 5 of 5 on the reviewed head).
+- E2E-11 failed once because a post-login cart request was still running when the test expired the session; #50 makes the log-in helper wait for it.
+- Decision S8-D01 (Product Owner, 2026-12-22): a scheduled job removes expired `checkout_idempotency` rows; orders are untouched and the 24-hour minimum retention is unchanged.
+- CR-02 (#48, decision S8-D01) backend: `./mvnw clean verify` on Java 21 with Testcontainers PostgreSQL 17: 110/110 tests, including `CommerceIntegrationTest` 16/16 (six cleanup tests on synthetic records: expired versus live rows, replay after cleanup, a backlog over one batch, the per-run bound of 5,000 rows, the expiry boundary and a row locked by another transaction). Deliberately wrong cleanup conditions made the new tests fail, as intended.
+- Independent review findings and their resolution are recorded in the shared coordination workspace (`commerceflow/Communication/ChatGPT-feedback.md` and `commerceflow/Plan/PHASE-0-RELEASE-PLAN.md`).
 
 ## Next action
 
-Merge the review fixes into `develop` after CI, release to `master` (Product Owner), then the Product Owner follows the [demonstration guide](DEMO-GUIDE.md) (section 8 for administration). Decisions needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
+The Product Owner reviews and merges release pull request #46; after the merge, check the live site with the demo guide. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).

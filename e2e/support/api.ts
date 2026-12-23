@@ -43,9 +43,14 @@ export async function login(page: Page, user: { email: string; password: string 
   await page.locator('#auth-password').fill(user.password);
   const refresh = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/auth/csrf');
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/auth/login' && r.request().method() === 'POST');
+  // After the CSRF refresh the storefront loads (or merges) the account cart. Waiting for it means no request is in
+  // flight when a test changes the session afterwards; Spring Session would otherwise save that request's session
+  // over the change (for example over an expiry written directly to the database).
+  const cart = page.waitForResponse(r => ['/api/v1/cart', '/api/v1/cart/merge'].includes(new URL(r.url()).pathname));
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   check((await response).status() === 200, 'UI_LOGIN_STATUS');
   const fresh = await refresh; check(fresh.status() === 200, 'POST_LOGIN_CSRF'); await fresh.finished();
+  const loaded = await cart; check(loaded.status() === 200, 'POST_LOGIN_CART'); await loaded.finished();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
 export async function expectProblem(response: Awaited<ReturnType<typeof api>>, status: number, code: string) {

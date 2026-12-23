@@ -84,6 +84,7 @@ const cartSlice = createSlice({
     },
     /** After log-out the account's cart stays on the server and is removed from this browser. */
     signedOut(state) {
+      state.notice = undefined;
       if (!state.server) return;
       state.server = false; state.lines = []; state.lastRemoved = undefined; state.syncError = undefined;
     },
