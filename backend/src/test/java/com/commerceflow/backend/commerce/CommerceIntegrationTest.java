@@ -52,6 +52,7 @@ class CommerceIntegrationTest {
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired CheckoutIdempotencyCleanup cleanup;
+    @Autowired javax.sql.DataSource dataSource;
     @Autowired org.springframework.context.ApplicationContext context;
 
     static final String MUG = "aa6357c0-e6bc-5e13-86d9-d5326ecaf437";
@@ -373,5 +374,41 @@ class CommerceIntegrationTest {
     @Test
     void cleanupIsScheduledByDefault() {
         assertThat(context.getBeansOfType(CheckoutIdempotencyCleanup.Schedule.class)).hasSize(1);
+    }
+
+    @Test
+    void cleanupKeepsARecordUntilItsExpiryHasPassed() {
+        // Created 24 hours ago (the schema minimum), expiring a few seconds from now: still inside its retention.
+        jdbc.update("""
+                INSERT INTO commerceflow.checkout_idempotency
+                    (id, scope, idempotency_key, request_fingerprint, response_status, response_body, created_at, expires_at)
+                VALUES (gen_random_uuid(), 'test-boundary:live', 'synthetic-1', repeat('0', 64), 409, '{"synthetic":true}',
+                        now() - INTERVAL '24 hours' + INTERVAL '30 seconds', now() + INTERVAL '30 seconds')""");
+        cleanup.purgeExpired();
+        assertThat(storedOutcomes("test-boundary:live")).isEqualTo(1);
+    }
+
+    @Test
+    void cleanupSkipsARecordLockedByARunningTransactionWithoutWaiting() throws Exception {
+        storeSyntheticOutcomes("test-locked:expired", 2, true);
+        String locked = jdbc.queryForObject(
+                "SELECT id::text FROM commerceflow.checkout_idempotency WHERE scope = 'test-locked:expired' ORDER BY id LIMIT 1", String.class);
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement(
+                    "SELECT id FROM commerceflow.checkout_idempotency WHERE id = ?::uuid FOR UPDATE")) {
+                statement.setString(1, locked);
+                statement.executeQuery().close();
+            }
+            long started = System.nanoTime();
+            cleanup.purgeExpired();
+            // SKIP LOCKED: the cleanup neither waits for the lock nor deletes the locked row.
+            assertThat(java.time.Duration.ofNanos(System.nanoTime() - started)).isLessThan(java.time.Duration.ofSeconds(5));
+            assertThat(storedOutcomes("test-locked:expired")).isEqualTo(1);
+            connection.rollback();
+        }
+        // Once the lock is released, the next run removes it.
+        cleanup.purgeExpired();
+        assertThat(storedOutcomes("test-locked:expired")).isZero();
     }
 }
