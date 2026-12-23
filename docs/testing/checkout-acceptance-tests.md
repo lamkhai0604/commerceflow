@@ -8,6 +8,7 @@
 | TC-IDEMP-002 | Same customer/key, different payload or cart fingerprint | 409 IDEMPOTENCY_PAYLOAD_MISMATCH |
 | TC-IDEMP-003 | Two concurrent requests with same customer/key | One processed; other 409 IDEMPOTENCY_IN_PROGRESS |
 | TC-IDEMP-004 | Completed key younger than 24 hours | Replay record still available |
+| TC-IDEMP-006 | Expired completed record and the scheduled cleanup | Only expired records are deleted; live keys still replay; orders are untouched; after expiry the same key starts a new checkout (automated in `CommerceIntegrationTest`, S8-D01) |
 | TC-CONC-001 | Two customers purchase final unit concurrently | Exactly one order; stock never negative |
 | TC-ORDER-003 | Mock payment fails | No order, inventory decrement, or cart clearing |
 | TC-CANCEL-001 | Admin cancels CONFIRMED order | Status CANCELLED; stock restored once atomically |
