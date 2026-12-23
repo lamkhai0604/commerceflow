@@ -99,6 +99,16 @@ function* watchChanges(): SagaIterator {
   }
 }
 
+/**
+ * After log-in the session has no CSRF token yet, and the authentication saga immediately requests one
+ * (refreshSecurity). A second token request at the same time creates a competing token, so the merge could be
+ * rejected with CSRF_INVALID. The cart is therefore loaded once that refresh has settled.
+ */
+function* onLoggedIn(): SagaIterator {
+  yield take(authActions.securitySettled.type);
+  yield call(loadMemberCart);
+}
+
 function* onRestored(action: ReturnType<typeof authActions.restored>): SagaIterator {
   if (action.payload) yield call(loadMemberCart);
 }
@@ -111,6 +121,6 @@ function* onSignedOut(): SagaIterator {
 export default function* cartSaga(): SagaIterator {
   yield fork(watchChanges);
   yield takeEvery(authActions.restored.type, onRestored);
-  yield takeEvery(authActions.loginSuccess.type, loadMemberCart);
+  yield takeEvery(authActions.loginSuccess.type, onLoggedIn);
   yield takeEvery([authActions.loggedOut.type, authActions.sessionExpired.type], onSignedOut);
 }
