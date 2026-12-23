@@ -32,6 +32,10 @@ function readShortages(data: unknown): Shortage[] | undefined {
  * Same-origin API client. Cookies stay browser-managed and the CSRF token stays in memory only. Reads may be
  * repeated while the hosted API wakes up; a write rejected for CSRF is sent once more with a fresh token, because
  * that rejection happens before the server does anything (the token changes at log-in and log-out).
+ *
+ * `clearCsrf` marks a session change (log-in, restore, log-out, expiry). A write started before it is never sent, or
+ * sent again, after it: otherwise a slow token request or a late CSRF rejection could deliver one account's cart change
+ * with the next account's token (review finding CF51-R02). Such a write fails with `SESSION_CHANGED`.
  */
 export function createApiClient(http: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -39,6 +43,9 @@ export function createApiClient(http: AxiosInstance = axios.create({
   timeout: 20000,
 })) {
   let csrf: string | undefined;
+  /** Advanced by every session change; a write may only be sent in the generation it started in. */
+  let generation = 0;
+  const sessionChanged = (): ApiFailure => ({ code: 'SESSION_CHANGED' });
 
   function failure(error: unknown): ApiFailure {
     const response = axios.isAxiosError(error) ? error.response : undefined;
@@ -52,11 +59,13 @@ export function createApiClient(http: AxiosInstance = axios.create({
     };
   }
 
-  async function token(): Promise<string> {
+  async function token(started: number): Promise<string> {
     if (csrf) return csrf;
     const response = await withWakeRetry(() => http.get<{ headerName: string; token: string }>('/auth/csrf', { withCredentials: true }));
     if (response.data?.headerName !== 'X-CSRF-TOKEN' || typeof response.data.token !== 'string' || !response.data.token)
       throw new Error('Could not prepare security verification.');
+    // A token fetched for an earlier session is neither kept nor used.
+    if (generation !== started) throw sessionChanged();
     csrf = response.data.token;
     return csrf;
   }
@@ -67,16 +76,22 @@ export function createApiClient(http: AxiosInstance = axios.create({
   }
 
   async function write<T>(config: AxiosRequestConfig, expectedStatus = 200): Promise<{ data: T; replayed: boolean }> {
+    const started = generation;
     for (let attempt = 0; ; attempt++) {
       try {
+        const csrfToken = await token(started);
+        if (generation !== started) throw sessionChanged();
         const response = await http.request<T>({
-          ...config, withCredentials: true, headers: { ...config.headers, 'X-CSRF-TOKEN': await token() },
+          ...config, withCredentials: true, headers: { ...config.headers, 'X-CSRF-TOKEN': csrfToken },
         });
         if (response.status !== expectedStatus) throw new Error('Unexpected response');
         return { data: response.data, replayed: response.headers?.['idempotent-replayed'] === 'true' };
       } catch (error) {
+        if (isApiFailure(error) && error.code === 'SESSION_CHANGED') throw error;
         const safe = failure(error);
         if (safe.status === 403 && safe.code === 'CSRF_INVALID') {
+          // A rejection that arrives after a session change is not retried with the new session's token.
+          if (generation !== started) throw sessionChanged();
           csrf = undefined;
           if (attempt === 0) continue;
         }
@@ -85,5 +100,5 @@ export function createApiClient(http: AxiosInstance = axios.create({
     }
   }
 
-  return { get, write, clearCsrf: () => { csrf = undefined; } };
+  return { get, write, clearCsrf: () => { csrf = undefined; generation += 1; } };
 }
