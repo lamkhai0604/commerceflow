@@ -36,6 +36,7 @@ test('log-in merges the browser cart into the account cart and tells the custome
   api.merge.mockResolvedValueOnce({ cart: serverCart([{ quantity: 10 }]), skippedProductIds: ['gone'] });
   const store = setup([{ ...mugLine, quantity: 4 }, { ...mugLine, productId: 'gone', quantity: 1 }]);
   store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.securitySettled());
   await settle();
   expect(api.merge).toHaveBeenCalledWith([{ productId: mugLine.productId, quantity: 4 }, { productId: 'gone', quantity: 1 }]);
   const { cart } = store.getState();
@@ -59,6 +60,7 @@ test('a failed merge keeps the browser cart and says so', async () => {
   api.merge.mockRejectedValueOnce({ status: 500 });
   const store = setup([mugLine]);
   store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.securitySettled());
   await settle();
   expect(store.getState().cart.lines).toEqual([mugLine]);
   expect(store.getState().cart.server).toBeFalsy();
@@ -105,6 +107,7 @@ test('guest cart changes stay in the browser; log-out removes the account cart f
   api.cart.mockResolvedValueOnce(serverCart([{ quantity: 2 }]));
   api.merge.mockResolvedValueOnce({ cart: serverCart([{ quantity: 3 }]), skippedProductIds: [] });
   store.dispatch(authActions.loginSuccess(member));
+  store.dispatch(authActions.securitySettled());
   await settle();
   const setItem = vi.spyOn(Storage.prototype, 'setItem');
   saveCart(store.getState().cart);
@@ -114,4 +117,18 @@ test('guest cart changes stay in the browser; log-out removes the account cart f
   store.dispatch(authActions.loggedOut());
   await settle();
   expect(store.getState().cart).toMatchObject({ lines: [], server: false });
+});
+
+test('after log-in the cart waits for the CSRF refresh to settle before merging', async () => {
+  api.merge.mockResolvedValueOnce({ cart: serverCart([{ quantity: 1 }]), skippedProductIds: [] });
+  const store = setup([mugLine]);
+  store.dispatch(authActions.loginSuccess(member));
+  await settle();
+  // No token request may compete with the one the log-in starts, so nothing is sent yet.
+  expect(api.clearCsrf).not.toHaveBeenCalled();
+  expect(api.merge).not.toHaveBeenCalled();
+  store.dispatch(authActions.securitySettled());
+  await settle();
+  expect(api.merge).toHaveBeenCalledTimes(1);
+  expect(store.getState().cart.notice?.title).toBe('Your cart was saved to your account');
 });
