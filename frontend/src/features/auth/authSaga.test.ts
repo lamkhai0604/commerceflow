@@ -63,11 +63,25 @@ test('a fast logout keeps the "Logging out..." state for the minimum feedback ti
   try {
     api.logout.mockResolvedValue(undefined);
     let state = authReducer({ ...initialState, initializing: false, isLoggedIn: true, currentUser: user }, authActions.logout());
-    const done = runSaga({ dispatch: (a: AnyAction) => { state = authReducer(state, a); } }, runAuthOperation, authActions.logout()).toPromise();
+    const types: string[] = [];
+    const done = runSaga({ dispatch: (a: AnyAction) => { types.push(a.type); state = authReducer(state, a); } }, runAuthOperation, authActions.logout()).toPromise();
+    await vi.advanceTimersByTimeAsync(0);
+    // The session ends on the server's answer; only the visible confirmation waits.
+    expect(types).toEqual([authActions.sessionEnded.type]);
     await vi.advanceTimersByTimeAsync(LOGOUT_MIN_FEEDBACK_MS - 50);
     expect(state).toMatchObject({ pending: 'logout', isLoggedIn: true, logoutCount: 0 });
     await vi.advanceTimersByTimeAsync(50); await done;
     expect(state).toMatchObject({ isLoggedIn: false, logoutCount: 1, notice: LOGOUT_NOTICE });
+  } finally { vi.useRealTimers(); }
+});
+test('a logout slower than the minimum feedback time is not delayed further', async () => {
+  vi.useFakeTimers();
+  try {
+    api.logout.mockImplementation(() => new Promise(resolve => setTimeout(resolve, LOGOUT_MIN_FEEDBACK_MS + 200)));
+    let state = authReducer({ ...initialState, initializing: false, isLoggedIn: true, currentUser: user }, authActions.logout());
+    const done = runSaga({ dispatch: (a: AnyAction) => { state = authReducer(state, a); } }, runAuthOperation, authActions.logout()).toPromise();
+    await vi.advanceTimersByTimeAsync(LOGOUT_MIN_FEEDBACK_MS + 200); await done;
+    expect(state).toMatchObject({ isLoggedIn: false, logoutCount: 1 });
   } finally { vi.useRealTimers(); }
 });
 test('a failed logout is reported at once, without the minimum feedback wait', async () => {
@@ -79,6 +93,7 @@ test('a failed logout is reported at once, without the minimum feedback wait', a
     await vi.advanceTimersByTimeAsync(0); await done;
     expect(state.error?.message).toBe('We could not confirm logout.');
     expect(state).toMatchObject({ isLoggedIn: true, logoutCount: 0 }); expect(state.pending).toBeUndefined();
+    expect(state.notice).toBeUndefined();
   } finally { vi.useRealTimers(); }
 });
 test('uncertain logout preserves signed-in state; 401 expires it', async () => {

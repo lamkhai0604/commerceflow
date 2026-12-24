@@ -48,7 +48,7 @@ Check the live site with the demo guide after the release. Decisions still neede
 
 ## Log-out feedback verification (2026-12-23, branch `feature/logout-feedback`)
 
-- Change (S8-D03): minimum 600 ms "Logging out..." state, a log-out confirmation with "Log in again" that stays 8 seconds and pauses on hover or focus, return to the home page from `/account` and `/admin` pages, and initials in the signed-in header on every width.
-- Frontend: typecheck, lint, 195/195 tests, production build. Eleven new or changed tests; removing the redirect fails three of them and removing the minimum feedback time fails one.
+- Change (S8-D03): minimum 600 ms "Logging out..." state (the account cart and API client state end at the server's confirmation; only the visible confirmation waits), a log-out confirmation with "Log in again" that stays 8 seconds and pauses on hover or focus, return to the home page from `/account` and `/admin` pages, and initials in the signed-in header on every width.
+- Frontend: typecheck, lint, 197/197 tests, production build. Removing the redirect fails three tests, removing the minimum feedback time fails one, and ending the cart only at the visible confirmation fails one cart and one authentication test.
 - Screenshots: production builds of `develop` and of the branch in headless Chromium at 1280 px and 375 px, with the API answered by fictional demonstration data; no horizontal scrolling at 375 px.
 - The HTTPS E2E runs in CI on the pull request.

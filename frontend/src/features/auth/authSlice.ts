@@ -40,6 +40,11 @@ const authSlice = createSlice({ name: 'auth', initialState, reducers: {
     state.pending = undefined; state.dialog = 'login'; state.loginEmail = action.payload;
     state.notice = 'Account created successfully. Please log in.'; state.noticeSeverity = 'success'; state.noticeAction = undefined;
   },
+  /**
+   * The server confirmed the log-out. Account data elsewhere (cart, API client) is dropped at once; the header keeps
+   * "Logging out..." until `loggedOut` completes the minimum feedback time (S8-D03).
+   */
+  sessionEnded(_state) {},
   loggedOut(state) {
     state.currentUser = undefined; state.isLoggedIn = false; state.logoutCount += 1;
     state.pending = 'refresh'; state.notice = LOGOUT_NOTICE; state.noticeSeverity = 'success'; state.noticeAction = 'login';
