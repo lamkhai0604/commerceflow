@@ -17,7 +17,7 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 - Administrator accounts are made by the Product Owner in the Neon console ([Administrator accounts](DEPLOYMENT.md#administrator-accounts), decision S5-D02, applied once, explicit confirmation pending).
 - Product photos cannot be uploaded; image upload, customer self-cancellation, emails and real payments are not implemented.
 - Free-tier API cold starts take about two minutes after 15 minutes without traffic (kept by decision S8-D02).
-- Backlog B-10 to B-13 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
+- Backlog B-10 and B-11 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-12 is decided by S8-D02, B-13 is closed as historical, and B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
 
 ## Sprint 4 verification (2026-11-09, branch `feature/sprint-4-checkout`)
 
