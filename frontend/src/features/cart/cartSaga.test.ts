@@ -114,7 +114,7 @@ test('guest cart changes stay in the browser; log-out removes the account cart f
   expect(JSON.parse(setItem.mock.calls[0][1])).toEqual({ lines: [] });
   setItem.mockRestore();
 
-  store.dispatch(authActions.loggedOut());
+  store.dispatch(authActions.sessionEnded());
   await settle();
   expect(store.getState().cart).toMatchObject({ lines: [], server: false });
 });
@@ -153,7 +153,7 @@ test('a log-out while the merge is running discards its result', async () => {
   store.dispatch(authActions.securitySettled());
   await settle();
   expect(api.merge).toHaveBeenCalledTimes(1);
-  store.dispatch(authActions.loggedOut());
+  store.dispatch(authActions.sessionEnded());
   finish({ cart: serverCart([{ quantity: 7 }]), skippedProductIds: [] });
   await settle();
   const { cart } = store.getState();
@@ -218,7 +218,7 @@ test('a slow restore answer does not overwrite the cart of a later log-in to the
   const store = setup();
   store.dispatch(authActions.restored(member));
   await settle();
-  store.dispatch(authActions.loggedOut());
+  store.dispatch(authActions.sessionEnded());
   store.dispatch(authActions.loginSuccess(member));
   store.dispatch(authActions.securitySettled());
   await settle();
@@ -235,7 +235,7 @@ test('a save that finishes after log-out does not bring the account cart back', 
   api.setQuantity.mockReturnValueOnce(save.promise);
   store.dispatch(cartActions.quantityChanged({ productId: mugLine.productId, quantity: 5 }));
   await settle();
-  store.dispatch(authActions.loggedOut());
+  store.dispatch(authActions.sessionEnded());
   save.resolve(serverCart([{ quantity: 5 }]));
   await settle();
   const { cart } = store.getState();
@@ -252,7 +252,7 @@ test('a change queued before log-out is not sent after another account logs in',
   store.dispatch(cartActions.quantityChanged({ productId: mugLine.productId, quantity: 6 }));
   await settle();
   expect(api.setQuantity).toHaveBeenCalledTimes(1);
-  store.dispatch(authActions.loggedOut());
+  store.dispatch(authActions.sessionEnded());
   api.cart.mockResolvedValueOnce(serverCart([]));
   store.dispatch(authActions.loginSuccess(otherMember));
   store.dispatch(authActions.securitySettled());
@@ -285,7 +285,33 @@ test('log-out clears a pending merge notice', async () => {
   store.dispatch(authActions.securitySettled());
   await settle();
   expect(store.getState().cart.notice).toBeDefined();
-  store.dispatch(authActions.loggedOut());
+  store.dispatch(authActions.sessionEnded());
   await settle();
   expect(store.getState().cart.notice).toBeUndefined();
+});
+
+test('the account cart ends as soon as the server confirms a log-out, and the later confirmation changes nothing', async () => {
+  const store = setup();
+  await signedInWithServerCart(store);
+  const save = deferred<ServerCart>();
+  api.setQuantity.mockReturnValueOnce(save.promise);
+  store.dispatch(cartActions.quantityChanged({ productId: mugLine.productId, quantity: 5 }));
+  await settle();
+  const clearedBefore = api.clearCsrf.mock.calls.length;
+  store.dispatch(authActions.sessionEnded());
+  await settle();
+  expect(api.clearCsrf).toHaveBeenCalledTimes(clearedBefore + 1);
+  expect(store.getState().cart).toMatchObject({ lines: [], server: false });
+  save.resolve(serverCart([{ quantity: 5 }]));
+  await settle();
+  expect(store.getState().cart).toMatchObject({ lines: [], server: false });
+  // A change made while "Logging out..." is still shown stays in this browser and is never sent to the account.
+  const { quantity: _q, ...line } = mugLine; void _q;
+  store.dispatch(cartActions.added({ line, quantity: 1 }));
+  await settle();
+  expect(api.addItem).not.toHaveBeenCalled();
+  store.dispatch(authActions.loggedOut());
+  await settle();
+  expect(store.getState().cart.lines).toEqual([expect.objectContaining({ productId: mugLine.productId, quantity: 1 })]);
+  expect(store.getState().cart.server).toBe(false);
 });

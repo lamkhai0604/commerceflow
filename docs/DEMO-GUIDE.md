@@ -49,7 +49,7 @@ A step-by-step trial of every implemented feature on `https://khai-shop.vercel.a
 | 4.1 | Account menu → **Create account**; use a password of at least 12 characters | "Account created successfully. Please log in."; the log-in form is prefilled with your email |
 | 4.2 | Log in | Your name in the header; "You have successfully logged in." at the bottom of the screen |
 | 4.3 | Reload the page | You stay logged in |
-| 4.4 | Account menu → **Log out** | Signed out; the header shows **Log in** |
+| 4.4 | Account menu → **Log out** | "Logging out..." briefly, then "You're logged out." with **Log in again** at the bottom of the screen; the header shows **Log in** instead of your initials. From **Your account** or **Administration** you return to the home page |
 
 ## 5. Member cart and checkout
 
