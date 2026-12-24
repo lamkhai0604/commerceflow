@@ -2,8 +2,8 @@ import type { Mocked } from 'vitest';
 import { AnyAction } from 'redux';
 import { runSaga, stdChannel } from 'redux-saga';
 import authApi from '@/features/auth/authApi';
-import authReducer, { authActions, initialState } from './authSlice';
-import authSaga, { restoreSession, runAuthOperation } from './authSaga';
+import authReducer, { authActions, initialState, LOGOUT_NOTICE } from './authSlice';
+import authSaga, { LOGOUT_MIN_FEEDBACK_MS, restoreSession, runAuthOperation } from './authSaga';
 
 vi.mock('@/features/auth/authApi', () => ({ __esModule: true, default: {
   me: vi.fn(), bootstrap: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn(), onSessionExpired: vi.fn(),
@@ -54,8 +54,32 @@ test('login success survives separate CSRF refresh failure and never replays log
 });
 test('logout succeeds only after server confirmation and refreshes anonymous CSRF', async () => {
   api.logout.mockResolvedValue(undefined); const state = await operation(authActions.logout());
-  expect(state.isLoggedIn).toBe(false); expect(state.notice).toContain('logged out');
+  expect(state.isLoggedIn).toBe(false); expect(state.notice).toBe(LOGOUT_NOTICE);
+  expect(state).toMatchObject({ noticeSeverity: 'success', noticeAction: 'login', logoutCount: 1 });
   expect(api.bootstrap).toHaveBeenCalledTimes(1);
+});
+test('a fast logout keeps the "Logging out..." state for the minimum feedback time', async () => {
+  vi.useFakeTimers();
+  try {
+    api.logout.mockResolvedValue(undefined);
+    let state = authReducer({ ...initialState, initializing: false, isLoggedIn: true, currentUser: user }, authActions.logout());
+    const done = runSaga({ dispatch: (a: AnyAction) => { state = authReducer(state, a); } }, runAuthOperation, authActions.logout()).toPromise();
+    await vi.advanceTimersByTimeAsync(LOGOUT_MIN_FEEDBACK_MS - 50);
+    expect(state).toMatchObject({ pending: 'logout', isLoggedIn: true, logoutCount: 0 });
+    await vi.advanceTimersByTimeAsync(50); await done;
+    expect(state).toMatchObject({ isLoggedIn: false, logoutCount: 1, notice: LOGOUT_NOTICE });
+  } finally { vi.useRealTimers(); }
+});
+test('a failed logout is reported at once, without the minimum feedback wait', async () => {
+  vi.useFakeTimers();
+  try {
+    api.logout.mockRejectedValue({ message: 'We could not confirm logout.' });
+    let state = authReducer({ ...initialState, initializing: false, isLoggedIn: true, currentUser: user }, authActions.logout());
+    const done = runSaga({ dispatch: (a: AnyAction) => { state = authReducer(state, a); } }, runAuthOperation, authActions.logout()).toPromise();
+    await vi.advanceTimersByTimeAsync(0); await done;
+    expect(state.error?.message).toBe('We could not confirm logout.');
+    expect(state).toMatchObject({ isLoggedIn: true, logoutCount: 0 }); expect(state.pending).toBeUndefined();
+  } finally { vi.useRealTimers(); }
 });
 test('uncertain logout preserves signed-in state; 401 expires it', async () => {
   const signedIn = { ...initialState, initializing: false, isLoggedIn: true, currentUser: user };
@@ -129,7 +153,7 @@ test('root with real auth client rotates CSRF login→refresh→logout and never
   const root = startRoot();
   try {
     await flush(); root.dispatch(authActions.login({ email: user.email, password: 'secret' })); await flush();
-    root.dispatch(authActions.logout()); await flush();
+    root.dispatch(authActions.logout()); await new Promise(resolve => setTimeout(resolve, LOGOUT_MIN_FEEDBACK_MS)); await flush();
     expect(requests.map(r => r.url)).toEqual(['/auth/me', '/auth/csrf', '/auth/login', '/auth/csrf', '/auth/logout', '/auth/csrf']);
     expect(requests[2].csrf).toBe('token-1'); expect(requests[4].csrf).toBe('token-2');
     expect(root.state().isLoggedIn).toBe(false);

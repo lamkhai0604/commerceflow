@@ -156,8 +156,8 @@ Error:
 Bad credentials (INVALID_CREDENTIALS): Top StatusAlert (error): "Invalid email or password." (Safe generic message).
 CSRF failure (403 CSRF_INVALID on login): Top StatusAlert (warning): "Security validation expired. Refreshing token..." Client refreshes token and prompts user to retry.
 5.3 Logout UX
-Loading: User dropdown menu displays spinner and label "Logging out...". Menu clicks disabled.
-Success: Receives 204 No Content. Client resets Redux user state, discards stored CSRF token, fetches fresh anonymous CSRF token, and displays toast: "You have successfully logged out."
+Loading: User dropdown menu displays spinner and label "Logging out...". Menu clicks disabled. The state stays visible for at least 600 ms, even when the server answers sooner (revised by S8-D03, 2026-12-23).
+Success: Receives 204 No Content. Client resets Redux user state, discards stored CSRF token, fetches fresh anonymous CSRF token, and displays toast: "You're logged out." with the line "Your cart and orders are saved in your account for next time." and a "Log in again" action. The toast stays 8 seconds, pauses while hovered or focused, and can be dismissed. A log-out on a members-only page (/account, /admin) returns to the home page. While signed in, the header account control shows the customer's initials on every width (revised by S8-D03, 2026-12-23; originally "You have successfully logged out." for 4 seconds).
 Error: If logout encounters a network error, informs user: "Could not confirm logout with the server. Please check your connection." Client state is not falsely marked as securely terminated until server response or explicit user reset.
 5.4 Session Initialization UX (GET /api/v1/auth/me)
 Loading: On application mount, render subtle SkeletonLoader in header account zone (avoiding false flash of "Sign In" or unverified user name).

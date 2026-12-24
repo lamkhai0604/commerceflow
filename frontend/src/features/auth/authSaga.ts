@@ -1,9 +1,15 @@
 import { AnyAction } from 'redux';
 import { eventChannel, SagaIterator } from 'redux-saga';
-import { call, fork, put, take, takeLeading } from 'redux-saga/effects';
+import { all, call, delay, fork, put, take, takeLeading } from 'redux-saga/effects';
 import authApi from '@/features/auth/authApi';
 import { AuthFailure, UserProfile } from './authModels';
 import { authActions } from './authSlice';
+
+/**
+ * The server usually confirms a log-out within a fraction of a second, which made the "Logging out..." state flash
+ * by unnoticed. The state is kept for at least this long so people see that the log-out happened (S8-D03).
+ */
+export const LOGOUT_MIN_FEEDBACK_MS = 600;
 
 function safeFailure(error: unknown): AuthFailure {
   // Only the dedicated client produces safe public feedback. Never log original Axios errors/configs.
@@ -39,7 +45,8 @@ export function* runAuthOperation(action: AnyAction): SagaIterator {
       const profile: UserProfile = yield call(authApi.register, action.payload);
       yield put(authActions.registered(profile.email));
     } else if (authActions.logout.match(action)) {
-      yield call(authApi.logout);
+      // A failure still surfaces at once: `all` rejects as soon as the request does.
+      yield all([call(authApi.logout), delay(LOGOUT_MIN_FEEDBACK_MS)]);
       yield put(authActions.loggedOut());
       yield call(refreshSecurity);
     } else if (authActions.refreshCsrf.match(action)) {

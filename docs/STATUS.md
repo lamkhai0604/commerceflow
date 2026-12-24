@@ -5,8 +5,8 @@ Updated: 2026-12-23
 | Field | Value |
 | --- | --- |
 | Production (`master`) | `69d1c47`: Sprint 7 and Phase 0 merged through #46 on 2026-12-23; Vercel and Render report their deployments of this commit as successful; the live check with the demo guide is still to be done (`https://khai-shop.vercel.app`) |
-| Integration (`develop`) | Same code as `master`; documentation updates only |
-| Active work | None in progress; next work follows the roadmap (Phase 2 plan) after the Product Owner's approval |
+| Integration (`develop`) | Same code as `master` plus documentation updates; the log-out feedback change (S8-D03) once merged |
+| Active work | Log-out feedback (S8-D03), branch `feature/logout-feedback`, pull request into `develop`; next work follows the roadmap (Phase 2 plan) after the Product Owner's approval |
 
 ## Live system
 
@@ -45,3 +45,10 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 ## Next action
 
 Check the live site with the demo guide after the release. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload) and B-11 (customer cancellation); B-12 is decided (S8-D02).
+
+## Log-out feedback verification (2026-12-23, branch `feature/logout-feedback`)
+
+- Change (S8-D03): minimum 600 ms "Logging out..." state, a log-out confirmation with "Log in again" that stays 8 seconds and pauses on hover or focus, return to the home page from `/account` and `/admin` pages, and initials in the signed-in header on every width.
+- Frontend: typecheck, lint, 195/195 tests, production build. Eleven new or changed tests; removing the redirect fails three of them and removing the minimum feedback time fails one.
+- Screenshots: production builds of `develop` and of the branch in headless Chromium at 1280 px and 375 px, with the API answered by fictional demonstration data; no horizontal scrolling at 375 px.
+- The HTTPS E2E runs in CI on the pull request.
