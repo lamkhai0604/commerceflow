@@ -45,3 +45,10 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 ## Next action
 
 Check the live site with the demo guide after the release. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload) and B-11 (customer cancellation); B-12 is decided (S8-D02).
+
+## Order read performance verification (2026-12-23, branch `perf/order-list-queries`)
+
+- Change (S8-D04): order reads without a per-order item query; indexes for the administration order list (migration V10).
+- Backend: `./mvnw verify` 113/113 locally on Testcontainers PostgreSQL 17 (`AdminIntegrationTest` 21/21; CI minimum raised from 18 to 21). Restoring the per-order item query fails the statement-count test.
+- [Performance report](testing/performance/admin-order-list.md): 50-order administration page 9.5 ms → 0.19 ms on 20,000 synthetic orders; 51 statements → 2.
+

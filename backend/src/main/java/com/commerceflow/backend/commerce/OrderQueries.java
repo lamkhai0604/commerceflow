@@ -5,14 +5,20 @@ import com.commerceflow.backend.commerce.CommerceModels.OrderAddress;
 import com.commerceflow.backend.commerce.CommerceModels.OrderItem;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read side of orders. Members only ever see their own orders; guests look orders up by number and email. */
+/**
+ * Read side of orders. Members only ever see their own orders; guests look orders up by number and email.
+ * Every read takes two queries, whatever the number of orders: the order rows, then all of their items at once.
+ */
 @Repository
 @Transactional(readOnly = true)
 public class OrderQueries {
@@ -29,19 +35,19 @@ public class OrderQueries {
     }
 
     public List<Order> forUser(UUID userId) {
-        return jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.user_id = :user ORDER BY o.created_at DESC, o.id LIMIT 100")
-                .param("user", userId).query(this::order).list();
+        return withItems(jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.user_id = :user ORDER BY o.created_at DESC, o.id LIMIT 100")
+                .param("user", userId).query(this::header).list());
     }
 
     public Optional<Order> forUser(UUID userId, UUID orderId) {
-        return jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.user_id = :user AND o.id = :id")
-                .param("user", userId).param("id", orderId).query(this::order).optional();
+        return withItems(jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.user_id = :user AND o.id = :id")
+                .param("user", userId).param("id", orderId).query(this::header).optional());
     }
 
     /** Guest lookup. A wrong number and a wrong email are indistinguishable to the caller. */
     public Optional<Order> lookup(String orderNumber, String email) {
-        return jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.order_number = :number AND o.contact_email = :email")
-                .param("number", orderNumber).param("email", email).query(this::order).optional();
+        return withItems(jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.order_number = :number AND o.contact_email = :email")
+                .param("number", orderNumber).param("email", email).query(this::header).optional());
     }
 
     /** Administration list: newest first, optionally one status and a search on order number or email. */
@@ -57,33 +63,56 @@ public class OrderQueries {
         sql.append(" ORDER BY o.created_at DESC, o.id LIMIT :limit OFFSET :offset");
         statement.put("limit", limit);
         statement.put("offset", offset);
-        return jdbc.sql(sql.toString()).params(statement).query(this::order).list();
+        return withItems(jdbc.sql(sql.toString()).params(statement).query(this::header).list());
     }
 
     public Optional<Order> find(UUID orderId) {
-        return jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.id = :id").param("id", orderId).query(this::order).optional();
+        return withItems(jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.id = :id").param("id", orderId).query(this::header).optional());
     }
 
     Order byId(UUID orderId) {
-        return jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.id = :id").param("id", orderId).query(this::order).single();
+        return withItems(jdbc.sql("SELECT " + ORDER_COLUMNS + FROM + " WHERE o.id = :id").param("id", orderId).query(this::header).single());
     }
 
-    private Order order(ResultSet rs, int row) throws SQLException {
-        UUID id = rs.getObject("id", UUID.class);
-        List<OrderItem> items = jdbc.sql("""
-                SELECT product_id, product_name, product_slug, image_path, unit_price, quantity, line_total
-                FROM commerceflow.order_items WHERE order_id = :order ORDER BY product_name, id""")
-                .param("order", id)
-                .query((r, n) -> new OrderItem(r.getObject("product_id", UUID.class), r.getString("product_name"),
-                        r.getString("product_slug"), r.getString("image_path"), Money.format(r.getBigDecimal("unit_price")),
-                        r.getInt("quantity"), Money.format(r.getBigDecimal("line_total"))))
-                .list();
+    /** An order row without its items; {@link #withItems} adds them. */
+    private Order header(ResultSet rs, int row) throws SQLException {
         var address = new OrderAddress(rs.getString("recipient_name"), rs.getString("address_line1"),
                 rs.getString("address_line2"), rs.getString("city"), rs.getString("state"), rs.getString("postal_code"),
                 rs.getString("country_code"));
-        return new Order(id, rs.getString("order_number"), rs.getString("order_status"), rs.getString("payment_status"),
-                rs.getString("delivery_method"), rs.getString("contact_email"), Money.format(rs.getBigDecimal("subtotal_amount")),
-                Money.format(rs.getBigDecimal("shipping_amount")), Money.format(rs.getBigDecimal("total_amount")), "USD",
-                items, address, rs.getTimestamp("created_at").toInstant(), rs.getObject("user_id") == null);
+        return new Order(rs.getObject("id", UUID.class), rs.getString("order_number"), rs.getString("order_status"),
+                rs.getString("payment_status"), rs.getString("delivery_method"), rs.getString("contact_email"),
+                Money.format(rs.getBigDecimal("subtotal_amount")), Money.format(rs.getBigDecimal("shipping_amount")),
+                Money.format(rs.getBigDecimal("total_amount")), "USD", List.of(), address,
+                rs.getTimestamp("created_at").toInstant(), rs.getObject("user_id") == null);
+    }
+
+    private Optional<Order> withItems(Optional<Order> order) {
+        return order.map(this::withItems);
+    }
+
+    private Order withItems(Order order) {
+        return withItems(List.of(order)).get(0);
+    }
+
+    /** Reads the items of all given orders in one query and keeps the orders in their original sequence. */
+    private List<Order> withItems(List<Order> orders) {
+        if (orders.isEmpty()) return orders;
+        Map<UUID, List<OrderItem>> items = new HashMap<>();
+        jdbc.sql("""
+                SELECT order_id, product_id, product_name, product_slug, image_path, unit_price, quantity, line_total
+                FROM commerceflow.order_items WHERE order_id IN (:orders) ORDER BY order_id, product_name, id""")
+                .param("orders", orders.stream().map(Order::id).toList())
+                .query((r, n) -> {
+                    items.computeIfAbsent(r.getObject("order_id", UUID.class), id -> new ArrayList<>())
+                            .add(new OrderItem(r.getObject("product_id", UUID.class), r.getString("product_name"),
+                                    r.getString("product_slug"), r.getString("image_path"),
+                                    Money.format(r.getBigDecimal("unit_price")), r.getInt("quantity"),
+                                    Money.format(r.getBigDecimal("line_total"))));
+                    return null;
+                })
+                .list();
+        return orders.stream().map(o -> new Order(o.id(), o.orderNumber(), o.orderStatus(), o.paymentStatus(),
+                o.deliveryMethod(), o.contactEmail(), o.subtotalAmount(), o.shippingAmount(), o.totalAmount(), o.currency(),
+                List.copyOf(items.getOrDefault(o.id(), List.of())), o.shippingAddress(), o.createdAt(), o.guest())).toList();
     }
 }
