@@ -129,7 +129,7 @@ function* onLoggedIn(): SagaIterator {
   session.generation += 1;
   const { settled } = yield race({
     settled: take(authActions.securitySettled.type),
-    signedOut: take([authActions.sessionEnded.type, authActions.loggedOut.type, authActions.sessionExpired.type]),
+    signedOut: take([authActions.sessionEnded.type, authActions.sessionExpired.type]),
   });
   // Signed out again before the refresh settled: there is no account cart to load.
   if (settled) yield call(loadMemberCart);
@@ -151,6 +151,6 @@ export default function* cartSaga(): SagaIterator {
   yield takeLatest(authActions.restored.type, onRestored);
   // A newer log-in replaces one that is still waiting for its refresh.
   yield takeLatest(authActions.loginSuccess.type, onLoggedIn);
-  // sessionEnded arrives as soon as the server confirms a log-out; loggedOut follows after the minimum feedback time.
-  yield takeEvery([authActions.sessionEnded.type, authActions.loggedOut.type, authActions.sessionExpired.type], onSignedOut);
+  // A log-out ends the session with sessionEnded (the server's confirmation); loggedOut that follows is feedback only.
+  yield takeEvery([authActions.sessionEnded.type, authActions.sessionExpired.type], onSignedOut);
 }

@@ -41,12 +41,15 @@ const authSlice = createSlice({ name: 'auth', initialState, reducers: {
     state.notice = 'Account created successfully. Please log in.'; state.noticeSeverity = 'success'; state.noticeAction = undefined;
   },
   /**
-   * The server confirmed the log-out. Account data elsewhere (cart, API client) is dropped at once; the header keeps
-   * "Logging out..." until `loggedOut` completes the minimum feedback time (S8-D03).
+   * The server confirmed the log-out. Identity, authorization and account data end here, at once: members-only pages
+   * close (`logoutCount`) and the cart and API client drop the account (cart saga). `pending` stays 'logout' only as
+   * presentation, so the header keeps "Logging out..." until `loggedOut` (S8-D03, review finding R01).
    */
-  sessionEnded(_state) {},
+  sessionEnded(state) {
+    state.currentUser = undefined; state.isLoggedIn = false; state.csrfReady = false; state.logoutCount += 1;
+  },
+  /** Feedback only, after the minimum feedback time: the session already ended with `sessionEnded`. */
   loggedOut(state) {
-    state.currentUser = undefined; state.isLoggedIn = false; state.logoutCount += 1;
     state.pending = 'refresh'; state.notice = LOGOUT_NOTICE; state.noticeSeverity = 'success'; state.noticeAction = 'login';
   },
   failed(state, action: PayloadAction<AuthFailure>) { state.pending = undefined; state.error = action.payload; state.errorVersion += 1; },

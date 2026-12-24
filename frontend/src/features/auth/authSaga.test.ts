@@ -58,7 +58,7 @@ test('logout succeeds only after server confirmation and refreshes anonymous CSR
   expect(state).toMatchObject({ noticeSeverity: 'success', noticeAction: 'login', logoutCount: 1 });
   expect(api.bootstrap).toHaveBeenCalledTimes(1);
 });
-test('a fast logout keeps the "Logging out..." state for the minimum feedback time', async () => {
+test('a fast logout ends identity at once and keeps the "Logging out..." state for the minimum feedback time', async () => {
   vi.useFakeTimers();
   try {
     api.logout.mockResolvedValue(undefined);
@@ -68,8 +68,12 @@ test('a fast logout keeps the "Logging out..." state for the minimum feedback ti
     await vi.advanceTimersByTimeAsync(0);
     // The session ends on the server's answer; only the visible confirmation waits.
     expect(types).toEqual([authActions.sessionEnded.type]);
+    // Identity and authorization end on the server's answer; only the "Logging out..." presentation remains.
+    expect(state).toMatchObject({ pending: 'logout', isLoggedIn: false, currentUser: undefined, csrfReady: false, logoutCount: 1 });
+    expect(state.notice).toBeUndefined();
     await vi.advanceTimersByTimeAsync(LOGOUT_MIN_FEEDBACK_MS - 50);
-    expect(state).toMatchObject({ pending: 'logout', isLoggedIn: true, logoutCount: 0 });
+    expect(state).toMatchObject({ pending: 'logout', isLoggedIn: false, logoutCount: 1 });
+    expect(state.notice).toBeUndefined();
     await vi.advanceTimersByTimeAsync(50); await done;
     expect(state).toMatchObject({ isLoggedIn: false, logoutCount: 1, notice: LOGOUT_NOTICE });
   } finally { vi.useRealTimers(); }

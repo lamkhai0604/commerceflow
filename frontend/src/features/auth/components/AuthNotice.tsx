@@ -16,24 +16,33 @@ export const ACTION_NOTICE_DURATION_MS = 8000;
  * they render inline; elsewhere as a floating toast (`floating`).
  */
 export default function AuthNotice({ floating = false }: { floating?: boolean }) {
+  const { notice } = useAppSelector(state => state.auth);
+  if (!notice) return null;
+  // Keyed by the notice so every notice starts with its own timer and pause state.
+  return <Notice key={notice} floating={floating} />;
+}
+
+function Notice({ floating }: { floating: boolean }) {
   const dispatch = useAppDispatch();
   const { notice, noticeSeverity, noticeAction } = useAppSelector(state => state.auth);
-  // Paused for one notice only: a new notice starts its own timer.
-  const [pausedFor, setPausedFor] = useState<string>();
-  const paused = !!notice && pausedFor === notice;
+  // Pointer and keyboard focus pause the timer independently: leaving with the pointer while a button inside still
+  // has focus keeps it paused, and so does moving focus from one button of the notice to another (review R02).
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const persistent = noticeSeverity === 'warning';
   const duration = noticeAction ? ACTION_NOTICE_DURATION_MS : NOTICE_DURATION_MS;
+  const paused = hovered || focused;
 
   useEffect(() => {
-    if (!notice || persistent || paused) return;
+    if (persistent || paused) return;
     const timer = window.setTimeout(() => dispatch(authActions.dismissNotice()), duration);
     return () => window.clearTimeout(timer);
-  }, [notice, persistent, paused, duration, dispatch]);
+  }, [persistent, paused, duration, dispatch]);
 
-  if (!notice) return null;
   const alert = (
-    <div onMouseEnter={() => setPausedFor(notice)} onMouseLeave={() => setPausedFor(undefined)}
-      onFocus={() => setPausedFor(notice)} onBlur={() => setPausedFor(undefined)}
+    <div onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
       className={cn(floating && 'pointer-events-auto w-full sm:w-auto sm:max-w-sm')}>
       <Alert tone={persistent ? 'warning' : noticeSeverity === 'info' ? 'info' : 'success'} role={persistent ? 'alert' : 'status'}
         onDismiss={() => dispatch(authActions.dismissNotice())}
