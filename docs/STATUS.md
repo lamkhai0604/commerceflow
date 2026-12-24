@@ -1,12 +1,12 @@
 # Current Status — CommerceFlow
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 | Field | Value |
 | --- | --- |
 | Production (`master`) | `69d1c47`: Sprint 7 and Phase 0 merged through #46 on 2026-12-23; Vercel and Render report their deployments of this commit as successful; the live check with the demo guide is still to be done (`https://khai-shop.vercel.app`) |
-| Integration (`develop`) | Same code as `master` plus documentation updates; the log-out feedback change (S8-D03) once merged |
-| Active work | Log-out feedback (S8-D03), branch `feature/logout-feedback`, pull request into `develop`; next work follows the roadmap (Phase 2 plan) after the Product Owner's approval |
+| Integration (`develop`) | `master` plus the order read change (S8-D04, #55) and documentation updates; the log-out feedback change (S8-D03, #54) once merged |
+| Active work | Log-out feedback (S8-D03), branch `feature/logout-feedback`, pull request into `develop`; Phase 2 (Stripe sandbox) plan under review, implementation after the Product Owner's approval |
 
 ## Live system
 
@@ -52,3 +52,9 @@ Check the live site with the demo guide after the release. Decisions still neede
 - Frontend: typecheck, lint, 201/201 tests, production build. Removing the redirect fails three tests, removing the minimum feedback time fails one, ending identity only at the visible confirmation fails one, and a single shared pause flag in the notice fails one.
 - Screenshots: production builds of `develop` and of the branch in headless Chromium at 1280 px and 375 px, with the API answered by fictional demonstration data; no horizontal scrolling at 375 px.
 - The HTTPS E2E runs in CI on the pull request.
+
+## Order read performance verification (2026-12-23, branch `perf/order-list-queries`)
+
+- Change (S8-D04): order reads without a per-order item query; indexes for the administration order list (migration V10).
+- Backend: `./mvnw verify` 113/113 locally on Testcontainers PostgreSQL 17 (`AdminIntegrationTest` 21/21; CI minimum raised from 18 to 21). Restoring the per-order item query fails the statement-count test.
+- [Performance report](testing/performance/admin-order-list.md): 50-order administration page 9.5 ms → 0.19 ms on 20,000 synthetic orders; 51 statements → 2.
