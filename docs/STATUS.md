@@ -4,9 +4,9 @@ Updated: 2026-12-23
 
 | Field | Value |
 | --- | --- |
-| Production (`master`) | `46a0b5a`+: Sprint 6 and its review fixes released (`https://khai-shop.vercel.app`) |
-| Integration (`develop`) | Sprint 7 (#45) and Phase 0: dependency maintenance (#47), log-in cart fixes (#49, #51), expired checkout-outcome cleanup (#48) and the E2E log-in helper (#50) |
-| Active work | Release pull request #46 (`develop` → `master`) is ready for the Product Owner's decision |
+| Production (`master`) | `69d1c47`: Sprint 7 and Phase 0 merged through #46 on 2026-12-23; Vercel and Render report their deployments of this commit as successful; the live check with the demo guide is still to be done (`https://khai-shop.vercel.app`) |
+| Integration (`develop`) | Same code as `master`; documentation updates only |
+| Active work | None in progress; next work follows the roadmap (Phase 2 plan) after the Product Owner's approval |
 
 ## Live system
 
@@ -16,8 +16,8 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 
 - Administrator accounts are made by the Product Owner in the Neon console ([Administrator accounts](DEPLOYMENT.md#administrator-accounts), decision S5-D02, applied once, explicit confirmation pending).
 - Product photos cannot be uploaded; image upload, customer self-cancellation, emails and real payments are not implemented.
-- Free-tier API cold starts take about two minutes after 15 minutes without traffic.
-- Backlog B-10 to B-13 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
+- Free-tier API cold starts take about two minutes after 15 minutes without traffic (kept by decision S8-D02).
+- Backlog B-10 and B-11 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-12 is decided by S8-D02, B-13 is closed as historical, and B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
 
 ## Sprint 4 verification (2026-11-09, branch `feature/sprint-4-checkout`)
 
@@ -44,4 +44,4 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 
 ## Next action
 
-The Product Owner reviews and merges release pull request #46; after the merge, check the live site with the demo guide. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
+Check the live site with the demo guide after the release. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload) and B-11 (customer cancellation); B-12 is decided (S8-D02).
