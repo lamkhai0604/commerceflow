@@ -1,11 +1,23 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { SpinnerIcon, UserIcon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { authActions } from '@/features/auth/authSlice';
 import AuthDialog from './AuthDialog';
 import AuthNotice from './AuthNotice';
+
+/** Pages that only make sense while signed in. A confirmed log-out on one of them returns to the home page (S8-D03). */
+export const MEMBERS_ONLY_PATHS = ['/account', '/admin'];
+const membersOnly = (pathname: string) => MEMBERS_ONLY_PATHS.some(path => pathname === path || pathname.startsWith(`${path}/`));
+
+/** Up to two initials for the signed-in avatar, for example "Khai Lam" → "KL". */
+export function initials(fullName?: string) {
+  const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  const letters = parts.length === 1 ? parts[0].slice(0, 1) : parts[0].slice(0, 1) + parts[parts.length - 1].slice(0, 1);
+  return letters.toUpperCase();
+}
 
 /**
  * Header account control: a menu button (WAI-ARIA menu pattern) that opens the authentication dialog or logs out.
@@ -15,6 +27,7 @@ export default function AccountMenu() {
   const dispatch = useAppDispatch();
   const auth = useAppSelector(state => state.auth);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -29,6 +42,14 @@ export default function AccountMenu() {
     if (hadDialog.current && !auth.dialog) button.current?.focus();
     hadDialog.current = !!auth.dialog;
   }, [auth.dialog]);
+
+  // After a confirmed log-out, leave a page that needs an account instead of showing its "Log in" placeholder.
+  const logoutCount = useRef(auth.logoutCount);
+  useEffect(() => {
+    if (auth.logoutCount === logoutCount.current) return;
+    logoutCount.current = auth.logoutCount;
+    if (membersOnly(pathname)) navigate('/', { replace: true });
+  }, [auth.logoutCount, pathname, navigate]);
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +86,13 @@ export default function AccountMenu() {
           aria-expanded={open} aria-busy={!!auth.pending} onClick={() => setOpen(value => !value)}
           onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}
           className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2.5 text-[15px] font-medium text-stone-900 hover:bg-linen">
-          {auth.pending === 'logout' ? <SpinnerIcon className="animate-spin" /> : <UserIcon />}
+          {auth.pending === 'logout' ? <SpinnerIcon className="animate-spin" />
+            : auth.isLoggedIn && auth.currentUser ? (
+              <span aria-hidden="true" data-testid="account-avatar"
+                className="flex size-7 items-center justify-center rounded-full bg-pine-700 text-[12px] font-bold text-white">
+                {initials(auth.currentUser.fullName) || <UserIcon size={16} />}
+              </span>
+            ) : <UserIcon />}
           <span className="hidden max-w-36 truncate sm:inline">
             {auth.pending === 'logout' ? 'Logging out...' : auth.currentUser?.fullName || 'Log in'}
           </span>

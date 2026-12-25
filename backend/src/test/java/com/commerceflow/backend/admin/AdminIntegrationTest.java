@@ -50,6 +50,7 @@ class AdminIntegrationTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource dataSource;
 
     static final String MUG = "aa6357c0-e6bc-5e13-86d9-d5326ecaf437";
     static final String VASE = "1ce8dbdf-e0ad-5a9c-ab49-6ad53a250e1a";
@@ -489,6 +490,83 @@ class AdminIntegrationTest {
         assertThat(json(admin.get("/admin/orders?limit=2&offset=100000")).size()).isZero();
         assertThat(admin.get("/admin/orders?offset=-1").statusCode()).isEqualTo(400);
         assertThat(admin.get("/admin/orders?offset=100001").statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void everyOrderInTheListKeepsItsOwnItemsInNameOrder() throws Exception { // read side reads items in one query
+        var admin = account(true);
+        var guest = new Browser().csrf();
+        var mixed = json(guest.post("/checkout/guest", Map.of("email", "guest-" + UUID.randomUUID() + "@example.com",
+                "shippingAddress", ADDRESS, "deliveryMethod", "STANDARD", "paymentScenario", "APPROVE",
+                "items", List.of(Map.of("productId", VASE, "quantity", 2), Map.of("productId", MUG, "quantity", 3))),
+                "key-" + UUID.randomUUID()));
+        var mugOnly = buy(MUG, 1);
+        var vaseOnly = buy(VASE, 4);
+
+        var listed = new java.util.HashMap<String, JsonNode>();
+        json(admin.get("/admin/orders?limit=200")).forEach(order -> listed.put(order.get("id").asText(), order));
+        assertThat(lines(listed.get(mixed.get("id").asText()))).containsExactly("Stoneware Mug x3", "Stoneware Vase, Cream x2");
+        assertThat(lines(listed.get(mugOnly.get("id").asText()))).containsExactly("Stoneware Mug x1");
+        assertThat(lines(listed.get(vaseOnly.get("id").asText()))).containsExactly("Stoneware Vase, Cream x4");
+        assertThat(lines(json(admin.get("/admin/orders/" + mixed.get("id").asText())).get("order")))
+                .containsExactly("Stoneware Mug x3", "Stoneware Vase, Cream x2");
+    }
+
+    @Test
+    void readingOrdersTakesTwoQueriesWhateverTheNumberOfOrders() throws Exception { // no per-order item query
+        for (int i = 0; i < 5; i++) buy(i % 2 == 0 ? MUG : VASE, 1);
+        var prepared = new java.util.concurrent.atomic.AtomicInteger();
+        var queries = new com.commerceflow.backend.commerce.OrderQueries(
+                org.springframework.jdbc.core.simple.JdbcClient.create(countingDataSource(prepared)));
+        var orders = queries.adminList(null, null, 200, 0);
+        assertThat(orders.size()).isGreaterThanOrEqualTo(5);
+        assertThat(orders).allSatisfy(order -> assertThat(order.items()).isNotEmpty());
+        assertThat(prepared.get()).isEqualTo(2);
+    }
+
+    /** The test's data source, counting prepared statements. */
+    javax.sql.DataSource countingDataSource(java.util.concurrent.atomic.AtomicInteger prepared) {
+        return (javax.sql.DataSource) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {javax.sql.DataSource.class}, (proxy, method, args) -> {
+                    Object result = method.invoke(dataSource, args);
+                    if (!method.getName().equals("getConnection")) return result;
+                    var connection = (java.sql.Connection) result;
+                    return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                            new Class<?>[] {java.sql.Connection.class}, (p, m, a) -> {
+                                if (m.getName().equals("prepareStatement")) prepared.incrementAndGet();
+                                try { return m.invoke(connection, a); }
+                                catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+                            });
+                });
+    }
+
+    @Test
+    void theAdministrationOrderListCanUseItsIndexes() {
+        // One connection, so the planner settings apply to both statements. The test table is tiny, so scans and sorts are
+        // discouraged: the plans then show whether an index can return the rows already in list order.
+        var plans = jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<List<String>>) connection -> {
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET enable_seqscan = off; SET enable_bitmapscan = off; SET enable_sort = off");
+                var result = new ArrayList<String>();
+                for (var sql : List.of(
+                        "EXPLAIN SELECT id FROM commerceflow.orders ORDER BY created_at DESC, id LIMIT 50",
+                        "EXPLAIN SELECT id FROM commerceflow.orders WHERE order_status = 'SHIPPED' ORDER BY created_at DESC, id LIMIT 50")) {
+                    var plan = new StringBuilder();
+                    try (var rows = statement.executeQuery(sql)) { while (rows.next()) plan.append(rows.getString(1)).append('\n'); }
+                    result.add(plan.toString());
+                }
+                statement.execute("RESET enable_seqscan; RESET enable_bitmapscan; RESET enable_sort");
+                return result;
+            }
+        });
+        assertThat(plans.get(0)).contains("orders_created").doesNotContain("Sort");
+        assertThat(plans.get(1)).contains("orders_status_created").doesNotContain("Sort");
+    }
+
+    List<String> lines(JsonNode order) {
+        var lines = new ArrayList<String>();
+        order.get("items").forEach(item -> lines.add(item.get("productName").asText() + " x" + item.get("quantity").asInt()));
+        return lines;
     }
 
     List<String> ids(JsonNode orders) {

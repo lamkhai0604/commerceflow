@@ -34,8 +34,8 @@
 | --- | --- | --- | --- |
 | B-10 | Product photos cannot be uploaded; new products use a photo already in the store or a placeholder (S6-D01) | Medium | Decision needed: free object storage and content checks, or keep the library approach |
 | B-11 | Customers cannot cancel their own orders (the approved design allows administrators only) | Medium | Product Owner decision; a change request if wanted |
-| B-12 | The first visit after 15 idle minutes waits up to two minutes for the free API instance (S3-D01) | Medium | Optional: a scheduled free keep-warm request from CI; needs the Product Owner's approval because it changes how the free allowance is used |
-| B-13 | E2E-17 failed once in CI (Sprint 5 run on `bedf979`) and passed on the next run; the cause was not identified | Low | The reporter now names the failing step (Sprint 6), so a repeat will be diagnosable |
+| B-12 | The first visit after 15 idle minutes waits up to two minutes for the free API instance (S3-D01) | Medium | Decided 2026-12-23 (S8-D02): kept as is; no keep-warm request |
+| B-13 | E2E-17 failed once in CI (Sprint 5 run on `bedf979`) and passed on the next run; the cause was not identified | Low | Closed 2026-12-23 as historical: Phase 0 traced the intermittent E2E-17 failures to the log-in and the cart requesting CSRF tokens at the same time and fixed them in #49, released through #46 (see [STATUS](../STATUS.md#phase-0-verification-2026-12-22)); the Sprint 5 run itself was not re-examined |
 | B-14 | Administration lists show the newest 100 orders and up to 200 products without paging | Low | Add paging when the data grows |
 | B-15 | The category, address (slug) and photo of an existing product cannot be edited, and categories cannot be managed | Low | Plan with the next administration work |
 | B-16 | Product changes are audited, but only order history shows its audit entries in the console | Low | Show product history in the console |

@@ -1,12 +1,12 @@
 # Current Status — CommerceFlow
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 | Field | Value |
 | --- | --- |
-| Production (`master`) | `46a0b5a`+: Sprint 6 and its review fixes released (`https://khai-shop.vercel.app`) |
-| Integration (`develop`) | Sprint 7 (#45) and Phase 0: dependency maintenance (#47), log-in cart fixes (#49, #51), expired checkout-outcome cleanup (#48) and the E2E log-in helper (#50) |
-| Active work | Release pull request #46 (`develop` → `master`) is ready for the Product Owner's decision |
+| Production (`master`) | `69d1c47`: Sprint 7 and Phase 0 merged through #46 on 2026-12-23; Vercel and Render report their deployments of this commit as successful; the live check with the demo guide is still to be done (`https://khai-shop.vercel.app`) |
+| Integration (`develop`) | `master` plus the order read change (S8-D04, #55) and documentation updates; the log-out feedback change (S8-D03, #54) once merged |
+| Active work | Log-out feedback (S8-D03), branch `feature/logout-feedback`, pull request into `develop`; Phase 2 (Stripe sandbox) plan under review, implementation after the Product Owner's approval |
 
 ## Live system
 
@@ -16,8 +16,8 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 
 - Administrator accounts are made by the Product Owner in the Neon console ([Administrator accounts](DEPLOYMENT.md#administrator-accounts), decision S5-D02, applied once, explicit confirmation pending).
 - Product photos cannot be uploaded; image upload, customer self-cancellation, emails and real payments are not implemented.
-- Free-tier API cold starts take about two minutes after 15 minutes without traffic.
-- Backlog B-10 to B-13 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
+- Free-tier API cold starts take about two minutes after 15 minutes without traffic (kept by decision S8-D02).
+- Backlog B-10 and B-11 of the [Sprint 5 and 6 review](reviews/sprint-5-6-product-review.md) (B-12 is decided by S8-D02, B-13 is closed as historical, and B-14 to B-16 are done in Sprint 7, except editing a product's address and managing categories) and B-03, B-04, B-06 to B-08 of the [Sprint 4 review](reviews/sprint-4-product-review.md) remain open.
 
 ## Sprint 4 verification (2026-11-09, branch `feature/sprint-4-checkout`)
 
@@ -44,4 +44,17 @@ Catalog, cart, guest and member checkout, order history, order tracking, sign-up
 
 ## Next action
 
-The Product Owner reviews and merges release pull request #46; after the merge, check the live site with the demo guide. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload), B-11 (customer cancellation) and B-12 (keep-warm request).
+Check the live site with the demo guide after the release. Decisions still needed from the Product Owner: S5-D02 confirmation, B-10 (photo upload) and B-11 (customer cancellation); B-12 is decided (S8-D02).
+
+## Log-out feedback verification (2026-12-23, branch `feature/logout-feedback`)
+
+- Change (S8-D03): minimum 600 ms "Logging out..." state (identity, members-only pages, the account cart and API client state end at the server's confirmation; only the visible confirmation waits), a log-out confirmation with "Log in again" that stays 8 seconds and pauses on hover or focus, return to the home page from `/account` and `/admin` pages, and initials in the signed-in header on every width.
+- Frontend: typecheck, lint, 201/201 tests, production build. Removing the redirect fails three tests, removing the minimum feedback time fails one, ending identity only at the visible confirmation fails one, and a single shared pause flag in the notice fails one.
+- Screenshots: production builds of `develop` and of the branch in headless Chromium at 1280 px and 375 px, with the API answered by fictional demonstration data; no horizontal scrolling at 375 px.
+- The HTTPS E2E runs in CI on the pull request.
+
+## Order read performance verification (2026-12-23, branch `perf/order-list-queries`)
+
+- Change (S8-D04): order reads without a per-order item query; indexes for the administration order list (migration V10).
+- Backend: `./mvnw verify` 113/113 locally on Testcontainers PostgreSQL 17 (`AdminIntegrationTest` 21/21; CI minimum raised from 18 to 21). Restoring the per-order item query fails the statement-count test.
+- [Performance report](testing/performance/admin-order-list.md): 50-order administration page 9.5 ms → 0.19 ms on 20,000 synthetic orders; 51 statements → 2.

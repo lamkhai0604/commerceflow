@@ -1,9 +1,16 @@
 import { AnyAction } from 'redux';
 import { eventChannel, SagaIterator } from 'redux-saga';
-import { call, fork, put, take, takeLeading } from 'redux-saga/effects';
+import { call, delay, fork, put, take, takeLeading } from 'redux-saga/effects';
 import authApi from '@/features/auth/authApi';
 import { AuthFailure, UserProfile } from './authModels';
 import { authActions } from './authSlice';
+
+/**
+ * The server usually confirms a log-out within a fraction of a second, which made the "Logging out..." state flash
+ * by unnoticed. The state is kept for at least this long so people see that the log-out happened (S8-D03). The wait
+ * starts at the click and comes after the server has ended the session; it never delays the session ending itself.
+ */
+export const LOGOUT_MIN_FEEDBACK_MS = 600;
 
 function safeFailure(error: unknown): AuthFailure {
   // Only the dedicated client produces safe public feedback. Never log original Axios errors/configs.
@@ -39,7 +46,13 @@ export function* runAuthOperation(action: AnyAction): SagaIterator {
       const profile: UserProfile = yield call(authApi.register, action.payload);
       yield put(authActions.registered(profile.email));
     } else if (authActions.logout.match(action)) {
+      const started = Date.now();
       yield call(authApi.logout);
+      // The server session is gone now, so the account's cart and API client state end at once (sessionEnded);
+      // only the visible confirmation waits for the rest of the minimum feedback time. A failure is shown at once.
+      yield put(authActions.sessionEnded());
+      const remaining = LOGOUT_MIN_FEEDBACK_MS - (Date.now() - started);
+      if (remaining > 0) yield delay(remaining);
       yield put(authActions.loggedOut());
       yield call(refreshSecurity);
     } else if (authActions.refreshCsrf.match(action)) {
